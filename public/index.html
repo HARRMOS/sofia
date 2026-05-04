@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sofia — Feedback Concerts</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <div class="ticket-container">
+        <div class="ticket-header">
+            <div class="notch left"></div>
+            <div class="notch right"></div>
+            <h1>SOFIA <span>LIVE</span></h1>
+            <p>Racontez-nous vos meilleurs souvenirs.</p>
+        </div>
+        <div class="ticket-divider"></div>
+        <div class="ticket-body">
+            <form id="feedbackForm" onsubmit="return envoyerFormulaire(event)">
+                <div class="input-grid">
+                    <div class="group">
+                        <label>Prénom</label>
+                        <input type="text" id="firstNameInput" placeholder="Ex: Sofia...">
+                    </div>
+                    <div class="group">
+                        <label>Nom</label>
+                        <input type="text" id="lastNameInput" placeholder="Ex: Dupont...">
+                    </div>
+                </div>
+                <div class="input-grid">
+                    <div class="group">
+                        <label>Quel concert ?</label>
+                        <input type="text" id="artistInput" placeholder="Ex: Arctic Monkeys..." required>
+                    </div>
+                    <div class="group">
+                        <label>Date du show</label>
+                        <input type="date" id="dateInput" required>
+                    </div>
+                </div>
+                <div class="group">
+                    <label>Intensité du moment</label>
+                    <div class="rating-bar">
+                        <input type="range" min="1" max="10" value="8" class="slider" id="vibeRange"
+                            oninput="document.getElementById('rangeValue').textContent = this.value + '/10'">
+                        <span id="rangeValue">8/10</span>
+                    </div>
+                </div>
+                <div class="group">
+                    <label>Votre expérience</label>
+                    <textarea id="messageInput" rows="4" placeholder="Dites-nous tout..."></textarea>
+                </div>
+                <div class="group">
+                    <label>Photo <span class="optional-tag">optionnel</span></label>
+                    <div class="upload-zone" id="uploadZone" onclick="document.getElementById('photoInput').click()">
+                        <div class="upload-icon">📎</div>
+                        <p>Ticket, bracelet ou photo du concert</p>
+                        <span>JPG, PNG, WEBP — max 5 Mo</span>
+                    </div>
+                    <input type="file" id="photoInput" accept="image/jpeg,image/png,image/webp"
+                        style="display:none" onchange="previewPhoto(this)">
+                    <div id="photoPreview" class="photo-preview" style="display:none">
+                        <img id="previewImg" src="" alt="Aperçu">
+                        <button type="button" class="remove-photo" onclick="removePhoto()">✕</button>
+                    </div>
+                </div>
+                <button type="submit" class="submit-ticket" id="submitBtn">ENVOYER MON AVIS</button>
+            </form>
+        </div>
+    </div>
+
+    <section class="reviews-container">
+        <div class="reviews-header">
+            <h2>L'ÉCHO DES FANS</h2>
+            <div class="line"></div>
+        </div>
+        <div class="reviews-wrapper" id="reviewsWrapper">
+            <p class="loading-msg">Chargement des avis...</p>
+        </div>
+    </section>
+
+    <script>
+        function previewPhoto(input) {
+            if (!input.files || !input.files[0]) return;
+            const reader = new FileReader();
+            reader.onload = e => {
+                document.getElementById('previewImg').src = e.target.result;
+                document.getElementById('photoPreview').style.display = 'block';
+                document.getElementById('uploadZone').style.display = 'none';
+            };
+            reader.readAsDataURL(input.files[0]);
+        }
+
+        function removePhoto() {
+            document.getElementById('photoInput').value = '';
+            document.getElementById('photoPreview').style.display = 'none';
+            document.getElementById('uploadZone').style.display = 'flex';
+        }
+
+        async function envoyerFormulaire(e) {
+            e.preventDefault();
+            const btn = document.getElementById('submitBtn');
+            btn.textContent = 'Envoi...';
+            btn.disabled = true;
+
+            const formData = new FormData();
+            formData.append('first_name', document.getElementById('firstNameInput').value);
+            formData.append('last_name', document.getElementById('lastNameInput').value);
+            formData.append('artist', document.getElementById('artistInput').value);
+            formData.append('date', document.getElementById('dateInput').value);
+            formData.append('rating', document.getElementById('vibeRange').value);
+            formData.append('message', document.getElementById('messageInput').value);
+            const photo = document.getElementById('photoInput').files[0];
+            if (photo) formData.append('photo', photo);
+
+            try {
+                const response = await fetch('/api/feedback', { method: 'POST', body: formData });
+                if (response.ok) {
+                    document.getElementById('feedbackForm').reset();
+                    document.getElementById('rangeValue').textContent = '8/10';
+                    removePhoto();
+                    loadFeedbacks();
+                } else {
+                    alert("Erreur serveur : " + response.status);
+                }
+            } catch (err) {
+                alert("Impossible de contacter le serveur.");
+            }
+
+            btn.textContent = 'ENVOYER MON AVIS';
+            btn.disabled = false;
+            return false;
+        }
+
+        function ratingToStars(rating) {
+            const full = Math.round(rating / 2);
+            return '★'.repeat(full) + '☆'.repeat(5 - full);
+        }
+
+        function formatDate(dateStr) {
+            const d = new Date(dateStr);
+            return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+        }
+
+        function getInitials(fb) {
+            if (fb.first_name) return (fb.first_name[0] + (fb.last_name ? fb.last_name[0] : '')).toUpperCase();
+            return fb.artist.split(' ').map(w => w[0]).join('').substring(0, 2).toUpperCase();
+        }
+
+        function getDisplayName(fb) {
+            if (fb.first_name || fb.last_name) {
+                return [fb.first_name, fb.last_name].filter(Boolean).join(' ');
+            }
+            return 'Fan anonyme';
+        }
+
+        async function loadFeedbacks() {
+            const container = document.getElementById('reviewsWrapper');
+            try {
+                const response = await fetch('/api/feedbacks');
+                const feedbacks = await response.json();
+
+                if (feedbacks.length === 0) {
+                    container.innerHTML = '<p class="loading-msg">Soyez le premier à laisser un avis !</p>';
+                    return;
+                }
+
+                container.innerHTML = feedbacks.map(fb => `
+                    <div class="review-item">
+                        <div class="review-glow"></div>
+                        <div class="review-content">
+                            ${fb.photo_url ? `
+                            <div class="proof-photo">
+                                <img src="${fb.photo_url}" alt="Preuve concert" onclick="openPhoto('${fb.photo_url}')">
+                                <span class="verified-badge">✓ Vérifié</span>
+                            </div>` : ''}
+                            <div class="top-row">
+                                <span class="artist-tag">🎵 ${fb.artist}</span>
+                                <span class="stars-mini" title="${fb.rating}/10">${ratingToStars(fb.rating)}</span>
+                            </div>
+                            <p>${fb.message || '<em style="color:#555">Aucun commentaire</em>'}</p>
+                            <div class="author">
+                                <div class="avatar-circle">${getInitials(fb)}</div>
+                                <div>
+                                    <strong>${getDisplayName(fb)}</strong>
+                                    <span>${formatDate(fb.event_date)}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (err) {
+                container.innerHTML = '<p class="loading-msg">Erreur lors du chargement.</p>';
+            }
+        }
+
+        function openPhoto(url) {
+            const overlay = document.createElement('div');
+            overlay.className = 'photo-overlay';
+            overlay.innerHTML = `<img src="${url}"><div class="overlay-close" onclick="this.parentElement.remove()">✕</div>`;
+            overlay.onclick = e => { if (e.target === overlay) overlay.remove(); };
+            document.body.appendChild(overlay);
+        }
+
+        loadFeedbacks();
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,58 @@
+services:
+  app:
+    build: .
+    expose:
+      - "3000"
+    environment:
+      - DB_HOST=mysql-sofia
+      - DB_USER=sofia
+      - DB_PASSWORD=sofia1234
+      - DB_NAME=sofia
+      - ADMIN_PASSWORD=3absi
+      - SESSION_SECRET=sofia-session-secret-xyz
+    depends_on:
+      mysql-sofia:
+        condition: service_healthy
+    restart: unless-stopped
+    volumes:
+      - uploads:/app/public/uploads
+    networks:
+      - web
+    labels:
+      - "traefik.enable=true"
+      # HTTPS
+      - "traefik.http.routers.sofia.rule=Host(`sofia-pro.harrmos.com`)"
+      - "traefik.http.routers.sofia.entrypoints=websecure"
+      - "traefik.http.routers.sofia.tls.certresolver=myresolver"
+      - "traefik.http.services.sofia.loadbalancer.server.port=3000"
+      # HTTP → HTTPS redirect
+      - "traefik.http.routers.sofia-http.rule=Host(`sofia-pro.harrmos.com`)"
+      - "traefik.http.routers.sofia-http.entrypoints=web"
+      - "traefik.http.routers.sofia-http.middlewares=sofia-redirect"
+      - "traefik.http.middlewares.sofia-redirect.redirectscheme.scheme=https"
+
+  mysql-sofia:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: sofia
+      MYSQL_USER: sofia
+      MYSQL_PASSWORD: sofia1234
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "sofia", "-psofia1234"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - web
+
+volumes:
+  mysql_data:
+  uploads:
+
+networks:
+  web:
+    external: true
